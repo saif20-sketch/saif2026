@@ -1,0 +1,71 @@
+import streamlit as st
+import openai
+import json
+
+# إعدادات واجهة الموقع
+st.set_page_config(page_title="Medical Cataloging - SQU", layout="wide")
+
+# تصميم الهيدر (شعار الجامعة والهوية)
+st.markdown("""
+    <div style="background-color:#004a99;padding:20px;border-radius:10px">
+    <h1 style="color:white;text-align:center;">نظام الفهرسة الطبية الذكي - جامعة السلطان قابوس</h1>
+    <p style="color:white;text-align:center;">فهرسة الكتب الإنجليزية وفق معايير MARC 21 و MeSH</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+# إدخال مفتاح API في الجانب (Sidebar)
+api_key = st.sidebar.text_input("أدخل مفتاح OpenAI API", type="password")
+
+# منطقة إدخال البيانات
+isbn = st.text_input("أدخل الرقم الدولي المقنن (ISBN):", placeholder="مثال: 9780323596299")
+
+if st.button("بدء الفهرسة الذكية"):
+    if not api_key:
+        st.error("يرجى إدخال مفتاح API أولاً")
+    elif not isbn:
+        st.warning("يرجى إدخال رقم ISBN")
+    else:
+        with st.spinner('جاري تحليل الكتاب وجلب البيانات الطبية...'):
+            try:
+                openai.api_key = api_key
+                prompt = f"""
+                As an expert medical librarian, generate a full catalog record for ISBN {isbn}.
+                Return ONLY a JSON object with these fields:
+                - title: Full title (Field 245)
+                - author: Main Author (Field 100)
+                - mesh: Medical Subject Headings (Field 650)
+                - lcc: LC Classification (Field 050)
+                - cutter: Medical Cutter number
+                - marc_raw: A formatted MARC 21 text block.
+                """
+                
+                response = openai.ChatCompletion.create(
+                    model="gpt-4",
+                    messages=[{"role": "user", "content": prompt}]
+                )
+                
+                data = json.loads(response.choices[0].message.content)
+
+                # عرض النتائج في بطاقات جميلة
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.success("بيانات الكتاب")
+                    st.write(f"**العنوان:** {data['title']}")
+                    st.write(f"**المؤلف:** {data['author']}")
+                    st.info(f"**تصنيف LCC:** {data['lcc']}")
+                
+                with col2:
+                    st.success("الموضوعات الطبية (MeSH)")
+                    st.write(data['mesh'])
+                    st.warning(f"**رقم كتر:** {data['cutter']}")
+
+                st.divider()
+                st.subheader("سجل MARC 21 المقترح")
+                st.code(data['marc_raw'], language='text')
+
+            except Exception as e:
+                st.error(f"حدث خطأ: {e}")
+
+# تذييل الصفحة
+st.markdown("<p style='text-align:center;'>المكتبة الطبية - جامعة السلطان قابوس © 2024</p>", unsafe_allow_html=True)
